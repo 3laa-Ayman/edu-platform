@@ -1,7 +1,7 @@
 # منصة تعليمية (edu-platform)
 
 Node.js (Express) + PostgreSQL، واجهة عربية بدون build في `public/`. منشورة على Vercel من فرع `main`:
-https://edu-platform-sable.vercel.app — التفاصيل في `README.md`.
+https://struggle-edu.vercel.app — التفاصيل في `README.md`.
 
 اختبار: سيرفر شغال + `PAYMOB_HMAC_SECRET=testsecret npm run test:smoke` و `npm run test:math` و `npm run test:competition`.
 

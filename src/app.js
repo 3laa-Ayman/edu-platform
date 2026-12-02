@@ -42,6 +42,7 @@ app.get('/health', async (req, res) => {
 // index.html is never cached and points at /js and /css with ?v=<hash of their contents>, so after a deploy every
 // browser loads the new files at once (no hour of stale pages, no mix of old and new scripts).
 const PUBLIC = require('path').join(__dirname, '../public');
+const { getSettings } = require('./services/settings.service');
 const indexHtml = (() => {
   const fs = require('fs');
   const path = require('path');
@@ -49,7 +50,28 @@ const indexHtml = (() => {
   const version = (file) => require('crypto').createHash('sha1').update(fs.readFileSync(path.join(PUBLIC, file))).digest('hex').slice(0, 10);
   return html.replace(/(src|href)="\/((?:js|css)\/[\w.-]+\.(?:js|css))"/g, (m, attr, file) => `${attr}="/${file}?v=${version(file)}"`);
 })();
-const sendIndex = (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(indexHtml);
+// Link previews (WhatsApp, Facebook, Telegram…) don't run the app's scripts: the platform name from the settings is
+// written into <title> and the Open Graph tags here.
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sendIndex = async (req, res) => {
+  // The database briefly unreachable: the page still loads, with the default name.
+  const name = (await getSettings().catch(() => null))?.site_name || 'منصة المذاكرة';
+  const site = `${req.protocol}://${req.get('host')}`;
+  const desc = `${name} — بنك أسئلة بالشرح، وبنك أخطائك، والمسابقات، وتقارير لولي الأمر.`;
+  const meta = [
+    `<title>${escHtml(name)}</title>`,
+    `<meta name="description" content="${escHtml(desc)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escHtml(name)}">`,
+    `<meta property="og:title" content="${escHtml(name)}">`,
+    `<meta property="og:description" content="${escHtml(desc)}">`,
+    `<meta property="og:image" content="${site}/img/og.png">`,
+    `<meta property="og:image:width" content="600">`,
+    `<meta property="og:image:height" content="600">`,
+    `<meta name="twitter:card" content="summary">`,
+  ].join('\n  ');
+  res.set('Cache-Control', 'no-cache').type('html').send(indexHtml.replace(/<title>[^<]*<\/title>/, meta));
+};
 app.get(['/', '/index.html'], sendIndex);
 // Where Paymob sends the student back after paying: the subscription page shows the result of that payment.
 app.get('/payments/result', (req, res) => {
