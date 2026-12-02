@@ -296,7 +296,7 @@ router.delete('/questions/:id', validate({ params: idParam, query: z.object({ fo
 });
 
 // ------------------------------------------------------------------ Plans
-const PLAN_FEATURES = ['practice', 'mistakes_bank', 'ai_explanations', 'competitions', 'parent_reports', 'past_exams', 'priority_support'];
+const { PLAN_FEATURES } = require('../services/settings.service');
 const planBody = z.object({
   name_ar: z.string().trim().min(2).max(60),
   price_egp: z.number().min(0).max(100000),

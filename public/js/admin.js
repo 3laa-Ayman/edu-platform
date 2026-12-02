@@ -13,6 +13,8 @@ Admin.dashboard = async (el) => {
   const tiles = [
     ['الطلاب', d.students, d.pending_registrations ? `${d.pending_registrations} لم يكملوا التسجيل` : '', '#/admin/students'],
     ['المشتركون حاليًا', d.active_subscribers, '', '#/admin/students'],
+    ...(d.trial_enabled || d.trial_total ? [['في التجربة المجانية', d.trial_active,
+      d.trial_total ? `${d.trial_converted} من ${d.trial_total} جرّبوا ثم اشتركوا` : '', '#/admin/plans']] : []),
     ['الإيرادات', fmtMoney(d.revenue_egp), 'مدفوعات مؤكدة', '#/admin/payments?status=paid'],
     ['إيصالات للمراجعة', d.receipts_pending_review, '', '#/admin/payments'],
     ['الأسئلة', d.questions, '', '#/admin/questions'],
@@ -533,8 +535,20 @@ const planPayload = (v, features) => ({
 });
 
 Admin.plans = async (el) => {
-  const { plans, features } = await API.get('/admin/plans');
+  const [{ plans, features }, { settings: st }] = await Promise.all([API.get('/admin/plans'), API.get('/admin/settings')]);
+  const tf = st.trial_features || {};
   el.innerHTML = `<h1 class="page-head">الباقات والأسعار</h1>
+    <section class="card trial-card"><h2>🎁 التجربة المجانية</h2>
+      <p class="muted">تبدأ تلقائيًا عند أول دخول لكل طالب لم يشترك من قبل، مرة واحدة فقط لكل حساب. بعد انتهاء المدة تُغلق الميزات ويُطلب منه الاشتراك.</p>
+      <form id="trialf" class="form grid2">
+        <label class="check span2"><input type="checkbox" name="trial_enabled" ${st.trial_enabled ? 'checked' : ''}> تفعيل التجربة المجانية</label>
+        <label>عدد أيام التجربة<input type="number" name="trial_days" min="1" max="90" required value="${st.trial_days}"></label>
+        <label>عدد شروحات الذكاء الاصطناعي الجديدة المسموح بها في التجربة<input type="number" name="trial_ai_limit" min="0" max="1000" required value="${st.trial_ai_limit}"></label>
+        <fieldset class="features-box span2"><legend>المتاح في التجربة المجانية</legend>
+          ${features.map((f) => `<label class="check"><input type="checkbox" name="tf_${f}" ${tf[f] ? 'checked' : ''}> ${esc(LABELS.feature[f] || f)}</label>`).join('')}</fieldset>
+        <p class="muted small span2">الشرح المكتوب في الشيت مجاني دائمًا. حد الذكاء الاصطناعي يحسب الشروحات الجديدة فقط (التي تُولَّد لأول مرة)، ويعمل فقط إذا كان «${esc(LABELS.feature.ai_explanations || 'الشرح بالذكاء الاصطناعي')}» متاحًا في التجربة.</p>
+        <button class="btn primary span2" type="submit">حفظ إعدادات التجربة</button></form>
+    </section>
     <p class="muted">تغيير السعر أو المدة يُطبَّق على الاشتراكات الجديدة. إلغاء ميزة من باقة يغلقها فورًا على المشتركين فيها.</p>
     <div class="grid-cards plans-admin">${plans.map((p) => `<form class="card form" data-plan="${esc(p.code)}">
       <div class="card-head"><h2>${esc(p.name_ar)}</h2><span class="row">${badge(p.code)} ${p.is_active ? '' : badge('مخفية', 'bad')}</span></div>
@@ -555,6 +569,13 @@ Admin.plans = async (el) => {
       toast('تم حفظ الباقة');
       reload();
     });
+  });
+  onSubmit($('#trialf', el), async (v) => {
+    await API.patch('/admin/settings', {
+      trial_enabled: v.trial_enabled, trial_days: Number(v.trial_days), trial_ai_limit: Number(v.trial_ai_limit),
+      trial_features: Object.fromEntries(features.map((f) => [f, Boolean(v[`tf_${f}`])])),
+    });
+    toast(v.trial_enabled ? 'تم حفظ إعدادات التجربة المجانية' : 'تم إيقاف التجربة المجانية');
   });
   onSubmit($('#nf', el), async (v) => {
     await API.post('/admin/plans', { code: v.code, ...planPayload(v, features) });
@@ -1005,6 +1026,13 @@ Admin.student = async (el, { id }, query = {}) => {
       <div class="tile"><span class="tile-label">نقاط AI المستهلكة</span><b>${fmtPoints(egpToPoints(s.ai_spent_egp))}</b><small>من ${fmtPoints(egpToPoints(s.ai_limit_egp))} · تكلفة فعلية ${fmtMoney(s.ai_spent_egp, 3)}</small>${bar(aiPct, aiPct > 80 ? 'bad' : 'good')}</div>
     </section>
 
+    ${d.trial.enabled && d.trial.eligible ? `<section class="card"><div class="card-head"><h2>🎁 التجربة المجانية</h2>
+      ${d.trial.active ? badge('سارية', 'good') : d.trial.started_at ? badge('منتهية', 'bad') : badge('لم تبدأ بعد')}</div>
+      <p class="muted">${d.trial.active ? `تنتهي ${fmtDay(d.trial.ends_at)}`
+        : d.trial.started_at ? 'انتهت تجربته ولم يشترك بعد.' : 'تبدأ تلقائيًا عند أول دخول له.'}</p>
+      <div class="row"><button class="btn ghost tiny" data-action="trialRestart">↻ ابدأ تجربة جديدة من اليوم</button>
+        ${d.trial.active ? '<button class="btn danger tiny" data-action="trialEnd">إنهاء التجربة الآن</button>' : ''}</div></section>` : ''}
+
     <section class="card"><div class="card-head"><h2>بيانات الطالب</h2>
       ${waLink(d.student.phone) ? `<a class="btn wa tiny" href="${waLink(d.student.phone)}" target="_blank" rel="noopener">💬 واتساب الطالب</a>` : ''}</div>
       <form id="pf" class="form grid2">${studentFields(s)}
@@ -1098,6 +1126,18 @@ Admin.student = async (el, { id }, query = {}) => {
     reload();
   });
   onAction(el, {
+    trialRestart: (b) => run(b, async () => {
+      if (!confirm('بدء تجربة مجانية جديدة لهذا الطالب من اليوم؟')) return;
+      await API.patch(`/admin/students/${id}`, { trial: 'restart' });
+      toast('بدأت تجربة جديدة');
+      reload();
+    }),
+    trialEnd: (b) => run(b, async () => {
+      if (!confirm('إنهاء التجربة المجانية لهذا الطالب الآن؟')) return;
+      await API.patch(`/admin/students/${id}`, { trial: 'end' });
+      toast('تم إنهاء التجربة');
+      reload();
+    }),
     cancelSub: (b) => run(b, async () => {
       if (!confirm('إلغاء هذا الاشتراك؟')) return;
       await API.post(`/admin/subscriptions/${b.dataset.id}/cancel`);

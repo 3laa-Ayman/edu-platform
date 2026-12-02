@@ -6,7 +6,16 @@ const { z } = require('zod');
 const env = require('../config/env');
 const db = require('../config/db');
 
+// Plan features (also what the free trial can include).
+const PLAN_FEATURES = ['practice', 'mistakes_bank', 'ai_explanations', 'competitions', 'parent_reports', 'past_exams', 'priority_support'];
+
 const SCHEMA = z.object({
+  // Free trial for students who never subscribed: on/off, length, what it opens, and how many NEW AI explanations
+  // it allows (saved / already generated explanations are free and don't count).
+  trial_enabled: z.boolean(),
+  trial_days: z.number().int().min(1).max(90),
+  trial_features: z.object(Object.fromEntries(PLAN_FEATURES.map((f) => [f, z.boolean()]))).partial(),
+  trial_ai_limit: z.number().int().min(0).max(1000),
   site_name: z.string().trim().min(2).max(60),
   support_phone: z.string().trim().max(30),
   // Customer service on WhatsApp (button for students). Which plans include it: plan feature "priority_support".
@@ -28,6 +37,10 @@ const SCHEMA = z.object({
 });
 
 const defaults = () => ({
+  trial_enabled: false,
+  trial_days: 7,
+  trial_features: { practice: true, past_exams: true, mistakes_bank: true, competitions: true, ai_explanations: false, parent_reports: false, priority_support: false },
+  trial_ai_limit: 10,
   site_name: 'منصة المذاكرة',
   support_phone: '',
   support_enabled: true,
@@ -78,9 +91,9 @@ async function updateSettings(patch, adminId) {
 
 /** Fields safe to expose without login. */
 const publicSettings = (s) => ({ site_name: s.site_name, support_phone: s.support_phone, ai_points_per_egp: s.ai_points_per_egp,
-  google_client_id: env.googleClientId || null });
+  google_client_id: env.googleClientId || null, trial: s.trial_enabled ? { days: s.trial_days } : null });
 
 /** EGP amount → points for display, to one decimal (so a 0.3-point request is visible in the balance). */
 const toPoints = (egp, rate) => Math.round(Number(egp) * rate * 10) / 10;
 
-module.exports = { getSettings, updateSettings, publicSettings, toPoints, SETTINGS_SCHEMA: SCHEMA };
+module.exports = { getSettings, updateSettings, publicSettings, toPoints, SETTINGS_SCHEMA: SCHEMA, PLAN_FEATURES };

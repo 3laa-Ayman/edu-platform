@@ -62,6 +62,7 @@ async function loadSiteSettings() {
     Site.pointsPerEgp = s.ai_points_per_egp || Site.pointsPerEgp;
     Site.supportPhone = s.support_phone || '';
     Site.googleClientId = s.google_client_id || '';
+    Site.trialDays = s.trial?.days || 0;
     document.title = Site.name;
   } catch { /* keep default */ }
 }

@@ -10,8 +10,8 @@ const { validate, idParam, z } = require('../middleware/validate');
 const { nextStudentCode } = require('../utils/ids');
 const { egyptPhone, email, password, fullName } = require('../utils/schemas');
 const { grantSubscription } = require('../services/payment.service');
-const { subjectPerformance, overall } = require('../services/stats.service');
 const { getSettings } = require('../services/settings.service');
+const { subjectPerformance, overall } = require('../services/stats.service');
 const { TEAM_SIZE } = require('../services/team.service');
 const { badRequest, conflict, notFound } = require('../utils/errors');
 
@@ -39,7 +39,7 @@ router.post('/students', validate({
 router.get('/students/:id', validate({ params: idParam }), async (req, res) => {
   const { rows: [u] } = await db.query(
     `SELECT id, student_code, full_name, email, phone, parent_phone, parent_email, is_verified, is_active,
-            ai_spent_egp, ai_limit_egp, created_at, track_id, all_tracks
+            ai_spent_egp, ai_limit_egp, created_at, track_id, all_tracks, trial_started_at
        FROM users WHERE id = $1 AND role = 'student'`, [req.p.id]);
   if (!u) throw notFound('الطالب غير موجود');
   const [subs, payments, team, mistakes, subjects] = await Promise.all([
@@ -59,8 +59,19 @@ router.get('/students/:id', validate({ params: idParam }), async (req, res) => {
     db.query(`SELECT type, device_name, ip, created_at FROM device_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`, [u.id]),
     db.query(`SELECT active_device_id FROM users WHERE id = $1`, [u.id]),
   ]);
+  // Free trial status: only for a student who never subscribed.
+  const st = await getSettings();
+  const trialEnds = u.trial_started_at && new Date(new Date(u.trial_started_at).getTime() + st.trial_days * 86400000);
+  const trial = {
+    enabled: st.trial_enabled,
+    eligible: !subs.rows.length,
+    started_at: u.trial_started_at,
+    ends_at: trialEnds,
+    active: st.trial_enabled && !subs.rows.length && Boolean(trialEnds && trialEnds > new Date()),
+  };
   res.json({
     student: u,
+    trial,
     subscriptions: subs.rows,
     payments: payments.rows,
     team: team.rows[0] || null,
@@ -87,6 +98,7 @@ router.patch('/students/:id', validate({
     ai_limit_egp: z.number().min(0).max(10000),
     reset_ai_spent: z.boolean(),
     track_id: z.number().int().positive().nullable(), // null = the student picks again
+    trial: z.enum(['restart', 'end']), // free trial: start it again from now, or end it now
     all_tracks: z.boolean(), // every track's subjects open to this student
   }).partial(),
 }), async (req, res) => {
@@ -95,6 +107,9 @@ router.patch('/students/:id', validate({
   // Column names come from the fixed whitelist — values are parameterized.
   const sets = fields.map((k, i) => `${k} = $${i + 2}`);
   if (b.reset_ai_spent) sets.push('ai_spent_egp = 0');
+  if (b.trial === 'restart') sets.push('trial_started_at = now()');
+  if (b.trial === 'end') sets.push("trial_started_at = '2000-01-01'"); // long over: no new trial either
+
   if (b.is_active === false) sets.push('token_version = token_version + 1'); // log the student out everywhere
   if (!sets.length) throw badRequest('لا توجد حقول للتعديل');
   const { rows: [u] } = await db.query(

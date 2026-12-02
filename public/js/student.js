@@ -228,6 +228,7 @@ const regSteps = (active) => `<ol class="steps">${['بياناتك', 'تأكيد
 Views.register = async (el) => {
   el.innerHTML = `<div class="auth card wide">
     <h1>إنشاء حساب طالب</h1>
+    ${Site.trialDays ? `<p class="notice good trial-note">🎁 جرّب المنصة <b>${Site.trialDays === 1 ? 'يومًا' : Site.trialDays === 2 ? 'يومين' : `${Site.trialDays} ${Site.trialDays <= 10 ? 'أيام' : 'يومًا'}`} مجانًا</b> بعد التسجيل — بدون دفع.</p>` : ''}
     ${regSteps(1)}
     <form id="f" class="form grid2">
       <label class="span2">الاسم بالكامل<input name="full_name" required minlength="3" value="${esc(sessionStorage.getItem('regName') || '')}"></label>
@@ -373,7 +374,12 @@ Views.home = async (el) => {
   const newNotes = notif.notifications.filter((n) => !n.is_read);
   // Subscription ending within 3 days: a renewal reminder (computed here, so it shows even before the daily job).
   const daysLeft = me.subscription ? Math.ceil((new Date(me.subscription.ends_at) - Date.now()) / 86400000) : null;
-  const renew = daysLeft !== null && daysLeft <= 3
+  const trial = me.subscription?.trial;
+  const left = (n) => (n <= 1 ? 'خلال يوم' : n === 2 ? 'بعد يومين' : `بعد ${n} أيام`);
+  const renew = trial
+    ? `<div class="notice ${daysLeft <= 2 ? 'mid' : 'good'} renew-banner">🎁 أنت في التجربة المجانية — تنتهي ${left(daysLeft)} (${fmtDay(me.subscription.ends_at)}). اشترك قبل انتهائها حتى لا تتوقف مذاكرتك.
+        <a class="btn primary tiny" href="#/subscribe">اشترك الآن</a></div>`
+    : daysLeft !== null && daysLeft <= 3
     ? `<div class="notice mid renew-banner">⏰ سينتهي اشتراكك ${daysLeft <= 1 ? 'خلال يوم' : `بعد ${daysLeft} أيام`} (${fmtDay(me.subscription.ends_at)}) — جدِّد حتى لا تتوقف، ويُضاف التجديد إلى المدة المتبقية.
         <a class="btn primary tiny" href="#/subscribe">جدِّد الآن</a></div>` : '';
   const u = me.user;
@@ -386,7 +392,9 @@ Views.home = async (el) => {
           <button class="btn tiny ghost" data-action="copy">نسخ</button> — شاركه مع أصدقائك ليضيفوك إلى الفريق</p>
         <p class="muted small">${u.track ? `🎓 النظام: <b>${esc(u.track.name)}</b> · ` : ''}<a href="#/devices">📱 أجهزتي</a></p>
       </div>
-      ${sub
+      ${sub?.trial
+        ? `<div class="col"><div class="sub-chip good">🎁 ${esc(sub.name_ar)}<small>حتى ${fmtDay(sub.ends_at)}</small></div><a class="btn primary tiny" href="#/subscribe">اشترك الآن</a></div>`
+        : sub
         ? `<div class="sub-chip good">${esc(sub.name_ar)}<small>ساري حتى ${fmtDay(sub.ends_at)}</small></div>`
         : '<a class="btn primary" href="#/subscribe">اشترك الآن</a>'}
     </section>
@@ -1304,7 +1312,8 @@ Views.subscribe = async (el, params = {}, query = {}) => {
     : back && ['failed', 'rejected'].includes(back.status) ? '<div class="notice bad">❌ لم تكتمل عملية الدفع. يمكنك المحاولة مرة أخرى.</div>'
     : '<div class="notice mid" id="pay-wait">⏳ جارٍ تأكيد الدفع من البنك… ستتحدث الصفحة تلقائيًا خلال ثوانٍ.</div>';
   el.innerHTML = `<h1 class="page-head">الاشتراك</h1>${backNotice}
-    ${cur ? `<div class="notice good">اشتراكك الحالي: <b>${esc(cur.name_ar)}</b> — ساري حتى ${fmtDay(cur.ends_at)}. يُضاف التجديد إلى المدة.</div>` : ''}
+    ${cur?.trial ? `<div class="notice good">🎁 أنت في <b>التجربة المجانية</b> حتى ${fmtDay(cur.ends_at)}. عند الاشتراك يبدأ اشتراكك فورًا.</div>`
+      : cur ? `<div class="notice good">اشتراكك الحالي: <b>${esc(cur.name_ar)}</b> — ساري حتى ${fmtDay(cur.ends_at)}. يُضاف التجديد إلى المدة.</div>` : ''}
     <div class="grid-cards plans">${plans.map((p) => `<div class="card plan ${p.code === 'premium' ? 'featured' : ''}">
       ${p.code === 'premium' ? '<span class="ribbon">الأكثر قيمة</span>' : ''}
       <h2>${esc(p.name_ar)}</h2>

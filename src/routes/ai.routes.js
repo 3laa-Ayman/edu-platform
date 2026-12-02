@@ -5,7 +5,7 @@ const { aiLimiter } = require('../middleware/rateLimit');
 const { requireSubscription } = require('../middleware/subscription');
 const { getQuestion } = require('./practice.routes');
 const { explainWithBudget } = require('../services/ai.service');
-const { badRequest } = require('../utils/errors');
+const { badRequest, forbidden } = require('../utils/errors');
 const { getSettings, toPoints } = require('../services/settings.service');
 
 /**
@@ -28,6 +28,17 @@ router.post('/explain/:id', aiLimiter, requireSubscription('ai_explanations'), v
   const { rows: [cached] } = await db.query(`SELECT content FROM ai_explanations WHERE question_id = $1`, [q.id]);
   if (cached) return res.json({ source: 'ai_cache', explanation: cached.content, law_note: q.law_note, usage: { cost_egp: 0 } });
 
+  // Free trial: a limited number of NEW AI explanations (cached ones above are free).
+  if (req.subscription?.trial) {
+    const { rows: [n] } = await db.query(
+      `SELECT COUNT(*)::int AS used FROM ai_usage_logs WHERE user_id = $1 AND status = 'success' AND created_at >= $2`,
+      [req.user.id, req.subscription.starts_at]);
+    if (n.used >= req.subscription.ai_limit) {
+      throw forbidden(req.subscription.ai_limit
+        ? `استخدمت ${req.subscription.ai_limit} شرحًا بالذكاء الاصطناعي (حد التجربة المجانية) — اشترك لتكمل`
+        : 'الشرح بالذكاء الاصطناعي غير متاح في التجربة المجانية — اشترك لاستخدامه', 'PLAN_UPGRADE_REQUIRED');
+    }
+  }
   res.json(await explainWithBudget(req.user.id, q, { notUnderstood: simpler ? q.explanation : null }));
 });
 

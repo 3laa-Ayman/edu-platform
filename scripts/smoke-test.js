@@ -1030,5 +1030,39 @@ async function studentLogin(identifier, password, device) {
   const catU = (await call('GET', '/api/catalog/subjects', { token: A.token })).data.subjects.find((x) => x.id === uSubj.id);
   ok(catU.lessons.map((l) => l.lesson_type).join('|') === 'الفصل الأول|الفصل الأول|الفصل الثاني', 'catalog gives each lesson its chapter, in order');
 
+  // ---------------- 🎁 Free trial (admin settings): students who never subscribed get N days with the chosen features
+  const T = await registerStudent(61);
+  const tqs = `/api/catalog/questions?subject_id=${uSubj.id}&limit=5`;
+  ok((await call('GET', tqs, { token: T.token })).status === 403, 'trial off → unsubscribed student is blocked');
+  const setTrial = (body) => call('PATCH', '/api/admin/settings', { token: AT, body });
+  ok((await setTrial({ trial_enabled: true, trial_days: 7, trial_ai_limit: 0,
+    trial_features: { practice: true, past_exams: true, mistakes_bank: true, competitions: true, ai_explanations: false, parent_reports: false, priority_support: false } })).status === 200, 'admin turns the trial on');
+  ok((await call('GET', '/api/settings/public')).data.trial?.days === 7, 'public settings announce the trial days');
+  const tMe = (await call('GET', '/api/auth/me', { token: T.token })).data.subscription;
+  ok(tMe?.trial === true && Math.round((new Date(tMe.ends_at) - Date.now()) / 86400000) === 7, 'trial starts at first use, 7 days', tMe);
+  const tQs = await call('GET', tqs, { token: T.token });
+  ok(tQs.status === 200 && tQs.data.questions.length === 3, 'trial: practice open');
+  const tAi = await call('POST', `/api/ai/explain/${tQs.data.questions[0].id}`, { token: T.token });
+  ok(tAi.status === 403 && tAi.data.error.code === 'PLAN_UPGRADE_REQUIRED' && tAi.data.error.message.includes('التجربة المجانية'), 'trial: AI not included → upgrade message', tAi.data);
+  ok((await call('GET', '/api/auth/me', { token: A.token })).data.subscription?.trial !== true, 'a subscriber never gets the trial');
+  const tAdm = (await call('GET', `/api/admin/students/${T.id}`, { token: AT })).data.trial;
+  ok(tAdm.active && tAdm.eligible, 'admin sees the trial running');
+  ok((await call('GET', '/api/admin/dashboard', { token: AT })).data.trial_active >= 1, 'dashboard counts students in trial');
+  await call('PATCH', `/api/admin/students/${T.id}`, { token: AT, body: { trial: 'end' } });
+  const tEnd = await call('GET', tqs, { token: T.token });
+  ok(tEnd.status === 403 && tEnd.data.error.message.includes('انتهت التجربة'), 'trial ended → blocked with "trial ended"', tEnd.data);
+  await setTrial({ trial_days: 30 });
+  ok((await call('GET', tqs, { token: T.token })).status === 403, 'ended trial does not come back when the days change');
+  await call('PATCH', `/api/admin/students/${T.id}`, { token: AT, body: { trial: 'restart' } });
+  ok((await call('GET', tqs, { token: T.token })).status === 200, 'admin restarts the trial → open again');
+  await setTrial({ trial_features: { practice: true, ai_explanations: true }, trial_ai_limit: 0 });
+  const tQ = tQs.data.questions.find((q) => !q.has_explanation) || tQs.data.questions[0];
+  await call('POST', '/api/catalog/answer', { token: T.token, body: { question_id: tQ.id, choice: 'A' } });
+  const tAi0 = await call('POST', `/api/ai/explain/${tQ.id}`, { token: T.token });
+  ok(tAi0.status === 403 && tAi0.data.error.message.includes('التجربة'), 'trial AI limit 0 → no new AI explanation', tAi0.data);
+  await setTrial({ trial_enabled: false });
+  ok((await call('GET', tqs, { token: T.token })).status === 403, 'trial switched off → closed for everyone');
+  ok((await call('GET', '/api/settings/public')).data.trial === null, 'public settings: no trial');
+
   console.log(`\n🎉 All ${passed} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

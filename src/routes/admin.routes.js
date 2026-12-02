@@ -15,6 +15,7 @@ const { autoAssignTeams } = require('../services/team.service');
 const { startWeeklyReports } = require('../services/report.service');
 const { continueReports } = require('../jobs');
 const { badRequest, notFound, conflict } = require('../utils/errors');
+const { getSettings } = require('../services/settings.service');
 
 /** Upload file name as typed: multer hands it over as latin1 bytes, so Arabic names would come out garbled. */
 const fileName = (f) => {
@@ -30,8 +31,15 @@ const cleanName = (n) => {
 
 // ------------------------------------------------------------------ Dashboard
 router.get('/dashboard', async (req, res) => {
+  const st = await getSettings();
   const { rows: [d] } = await db.query(`
     SELECT
+      -- free trial: students in it now, and how many who tried it went on to subscribe
+      (SELECT COUNT(*) FROM users u WHERE u.role = 'student' AND u.trial_started_at > now() - make_interval(days => $1::int)
+          AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id))::int AS trial_active,
+      (SELECT COUNT(*) FROM users WHERE role = 'student' AND trial_started_at > '2001-01-01')::int AS trial_total,
+      (SELECT COUNT(*) FROM users u WHERE u.role = 'student' AND u.trial_started_at > '2001-01-01'
+          AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id))::int AS trial_converted,
       (SELECT COUNT(*) FROM users WHERE role = 'student' AND student_code IS NOT NULL)::int AS students,
       (SELECT COUNT(*) FROM users WHERE role = 'student' AND student_code IS NULL)::int AS pending_registrations,
       (SELECT COUNT(DISTINCT user_id) FROM subscriptions WHERE status = 'active' AND now() BETWEEN starts_at AND ends_at)::int AS active_subscribers,
@@ -44,8 +52,9 @@ router.get('/dashboard', async (req, res) => {
       -- subscriptions ending within 7 days and not renewed: students to remind (WhatsApp) before they drop
       (SELECT COUNT(*) FROM users u WHERE u.role = 'student' AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id AND s.status = 'active'
                 AND s.ends_at > now() AND s.ends_at <= now() + make_interval(days => 7)
-                AND NOT EXISTS (SELECT 1 FROM subscriptions s2 WHERE s2.user_id = u.id AND s2.status = 'active' AND s2.ends_at > s.ends_at)))::int AS expiring_soon`);
-  res.json(d);
+                AND NOT EXISTS (SELECT 1 FROM subscriptions s2 WHERE s2.user_id = u.id AND s2.status = 'active' AND s2.ends_at > s.ends_at)))::int AS expiring_soon`,
+    [st.trial_days]);
+  res.json({ ...d, trial_enabled: st.trial_enabled });
 });
 
 // ------------------------------------------------------------------ Questions (Excel)
