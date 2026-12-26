@@ -164,5 +164,23 @@ for (const [input, expected] of cleanCases) {
 const boldOk = rich('**Note** مهم').startsWith('<strong>'); // eslint-disable-line no-undef
 if (!boldOk) failed++;
 console.log(`${boldOk ? '✅' : '❌'} bold kept around an LTR run`);
-console.log(failed ? `\n${failed} failed` : `\n🎉 all ${cases.length + ltr.length + fracs.length + cleanCases.length + 6} math checks passed`);
+// Square roots: one radical (Arabic → mirrored, rtl), also inside a fraction; π with greekiso's isolate marks in a fraction.
+const flat = (h) => h.replace(/<svg[\s\S]*?<\/svg>/g, '√').replace(/<bdi[^>]*>|<\/bdi>/g, '');
+const sqrtChecks = [
+  ['√٣', (h) => /^<span class="sqrt rtl" dir="rtl">√<span class="sqrt-body">٣<\/span><\/span>$/.test(h)],
+  ['√x', (h) => h.includes('class="sqrt ltr"')],
+  ['١/√٣', (h) => /^<span class="frac"><span class="frac-num">١<\/span><span class="frac-den"><span class="sqrt rtl"/.test(h)],
+  ['٢√٣', (h) => h.startsWith('٢<span class="sqrt rtl"')],
+  ['√(س + ١)', (h) => h.includes('<span class="sqrt-body">س + ١</span>')],
+  ['√(√٢)', (h) => (h.match(/class="sqrt /g) || []).length === 2 && !/[\uE000-\uEFFF]/.test(h)],
+  ['ظا(−\u2068π\u2069/٦)', (h) => h.includes('<span class="frac-num">\u2068π\u2069</span><span class="frac-den">٦</span>')],
+  ['جذر ٥', (h) => h === 'جذر ٥'],
+];
+for (const [input, test] of sqrtChecks) {
+  const got = flat(rich(input)); // eslint-disable-line no-undef
+  const pass = test(got);
+  if (!pass) failed++;
+  console.log(`${pass ? '✅' : '❌'} sqrt ${JSON.stringify(input)}${pass ? '' : ` → ${got}`}`);
+}
+console.log(failed ? `\n${failed} failed` : `\n🎉 all ${cases.length + ltr.length + fracs.length + cleanCases.length + sqrtChecks.length + 6} math checks passed`);
 process.exit(failed ? 1 : 0);

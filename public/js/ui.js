@@ -62,7 +62,8 @@ function richChunk(text) {
 function extractFractions(t) {
   const parts = [];
   const POWER = /^[\^_](?:\{[^{}]*\}|[-−+]?[0-9٠-٩]+|[A-Za-z\u0621-\u064A])/;
-  const isTerm = (c) => /[0-9٠-٩.A-Za-z\u0621-\u064A\u0391-\u03A9\u03B1-\u03C9^_{}]/.test(c || ''); // Greek too: 2πr/l
+  // Greek too (2πr/l), with the invisible isolate marks greekiso puts around it (π/٦), and radicals (١/√٣).
+  const isTerm = (c) => /[0-9٠-٩.A-Za-z\u0621-\u064A\u0391-\u03A9\u03B1-\u03C9^_{}\u2068\u2069\uE000-\uEFFF]/.test(c || '');
   const operand = (from, dir) => { // dir -1: left of the slash, +1: right of it
     let i = from;
     while (t[i] === ' ') i += dir;
@@ -124,10 +125,53 @@ function extractFractions(t) {
   return { text: out + t.slice(last), parts };
 }
 
+/**
+ * Square roots: √٣، ٢√٣، √(س + ١)، √x → a radical sign joined to a bar over the radicand, drawn the book's way: for an
+ * Arabic radicand the sign is mirrored and on the right (right-to-left), for a Latin one as usual. Each becomes one
+ * private-use placeholder character (so it can sit inside a fraction: ١/√٣), filled in once the whole text is done.
+ */
+const RADICAL_SVG = '<svg class="sqrt-sign" viewBox="0 0 12 24" preserveAspectRatio="none" aria-hidden="true">'
+  + '<path d="M0.5 14 L3 12 L6.5 23 L11.5 0.8" vector-effect="non-scaling-stroke"/></svg>';
+const RADICALS = { list: [], depth: 0 };
+function extractRadicals(t) {
+  let out = '';
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== '√') { out += t[i]; continue; }
+    let j = i + 1;
+    while (t[j] === ' ') j++;
+    let inner = null;
+    let end = j;
+    if (t[j] === '(' || t[j] === '{') {
+      const open = t[j];
+      const close = open === '(' ? ')' : '}';
+      let depth = 0;
+      for (let k = j; k < t.length; k++) {
+        if (t[k] === open) depth++;
+        else if (t[k] === close && --depth === 0) { inner = t.slice(j + 1, k); end = k + 1; break; }
+      }
+    } else {
+      const m = t.slice(j).match(/^[0-9٠-٩.A-Za-z\u0621-\u064A\u0370-\u03FF\u2068\u2069]+/);
+      if (m) { inner = m[0].replace(/\.$/, ''); end = j + inner.length; }
+    }
+    if (!inner) { out += t[i]; continue; }
+    const rtl = /[\u0600-\u06FF]/.test(inner);
+    RADICALS.list.push(`<span class="sqrt ${rtl ? 'rtl' : 'ltr'}" dir="${rtl ? 'rtl' : 'ltr'}">${RADICAL_SVG}<span class="sqrt-body">${rich(inner)}</span></span>`);
+    out += String.fromCharCode(0xE000 + RADICALS.list.length - 1);
+    i = end - 1;
+  }
+  return out;
+}
+
 function rich(text) {
+  if (!RADICALS.depth) RADICALS.list = [];
+  RADICALS.depth++;
+  try { return richInner(text); } finally { RADICALS.depth--; }
+}
+
+function richInner(text) {
   // Markdown bold (e.g. in AI explanations) → placeholder chars, so it never ends up split by an LTR run.
   // Units as in the book: J/(g·°C) → J/g·°C, kJ/(mol·K) → kJ/mol·K (brackets around a unit-only denominator dropped).
-  const fr = extractFractions(normalizeMath(text)
+  const fr = extractFractions(extractRadicals(normalizeMath(text))
     .replace(/([A-Za-zµΩ°])\/\(([A-Za-zµΩ°·⋅. ]+)\)/g, (m, a, unit) => (/[A-Za-z]/.test(unit) ? `${a}/${unit.trim()}` : m)));
   const t = fr.text.replace(/\*\*([^*\n]+?)\*\*/g, '\u0001$1\u0002');
   let out = '';
@@ -189,8 +233,14 @@ function rich(text) {
   };
   for (const m of t.matchAll(LTR_RUN)) handle(m.index, m[0]);
   out += richChunk(t.slice(last));
-  return out.replace(/\u0001/g, '<strong>').replace(/\u0002/g, '</strong>')
+  out = out.replace(/\u0001/g, '<strong>').replace(/\u0002/g, '</strong>')
     .replace(/\u0003(\d+)\u0004/g, (_, n) => fr.parts[Number(n)]);
+  // Radicals are filled in by the outermost call (a fraction's parts are rendered separately and may hold them).
+  if (RADICALS.depth > 1) return out;
+  for (let k = 0; k < 5 && /[\uE000-\uEFFF]/.test(out); k++) { // a radical inside a radical
+    out = out.replace(/[\uE000-\uEFFF]/g, (c) => RADICALS.list[c.charCodeAt(0) - 0xE000] ?? '');
+  }
+  return out;
 }
 
 /**

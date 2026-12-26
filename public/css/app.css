@@ -525,3 +525,10 @@ bdi.nw { white-space: nowrap; }
 
 .upload-result { margin-top: 10px; }
 .upload-result h3 { font-size: 1rem; margin: 0 0 6px; }
+
+/* Square roots (rich()): the sign is an SVG that stretches to the radicand's height and meets the bar over it.
+   Arabic radicand: sign mirrored, on the right (as in the book); Latin: as usual. */
+.sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; white-space: nowrap; margin: 0 .08em; }
+.sqrt-sign { width: .62em; min-height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6px; stroke-linejoin: round; stroke-linecap: round; }
+.sqrt.rtl .sqrt-sign { transform: scaleX(-1); }
+.sqrt-body { border-top: 1.6px solid currentColor; padding: .12em .14em 0; line-height: 1.15; }
