@@ -461,7 +461,14 @@ async function refreshSupport(path = '') {
   fab.hidden = !d.enabled;
   fab.classList.toggle('locked', d.enabled && !d.available);
   fab.onclick = () => {
-    if (d.available) { window.open(d.whatsapp_url, '_blank', 'noopener'); return; }
+    if (d.available) {
+      // A new tab; where tabs can't be opened (in-app browsers of Facebook / Instagram, an installed app, a popup
+      // blocker) WhatsApp opens in this page instead, so the button never does nothing.
+      const w = window.open(d.whatsapp_url, '_blank');
+      if (w) w.opener = null;
+      else location.href = d.whatsapp_url;
+      return;
+    }
     modal(`<h2>💬 خدمة العملاء</h2>
       <p>خدمة العملاء عبر واتساب ${d.plan_name ? `متاحة لمشتركي باقة <b>${esc(d.plan_name)}</b>` : 'غير متاحة في باقتك الحالية'}.</p>
       <a class="btn primary" href="#/subscribe">${d.plan_name ? `اشترك في ${esc(d.plan_name)}` : 'صفحة الاشتراك'}</a>`);
