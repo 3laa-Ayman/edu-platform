@@ -235,6 +235,10 @@ th { color: var(--muted); font-weight: 600; font-size: .82rem; white-space: nowr
 .q-img { display: block; max-width: 100%; max-height: 380px; margin-inline: auto; border-radius: 10px; border: 1px solid var(--border); background: #fff; }
 .opt-body { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .opt-img { max-width: 100%; max-height: 140px; border-radius: 8px; background: #fff; }
+/* Black-on-white option pictures (student.js inkify): transparent, the ink in the text colour of the theme. */
+.opt-img.ink { background: transparent; border-radius: 0; }
+:root[data-theme="dark"] .opt-img.ink { filter: invert(.92); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .opt-img.ink { filter: invert(.92); } }
 .review .q-img { max-height: 200px; margin: 6px 0; }
 .thumb { width: 44px; height: 32px; object-fit: contain; border: 1px solid var(--border); border-radius: 6px; background: #fff; vertical-align: middle; }
 .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }

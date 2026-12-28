@@ -553,6 +553,52 @@ async function openAnnouncements() {
 const qImage = (url, alt) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="q-img-link"><img class="q-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy"></a>` : '');
 const optImage = (url, alt) => (url ? `<img class="opt-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy">` : '');
 
+/**
+ * Option pictures that are only black ink on white (an equation, a fraction, a root) are shown like text: the white
+ * becomes transparent and, in the dark theme, the ink turns light (CSS .opt-img.ink). Coloured pictures (graphs,
+ * figures, photos) are left as they are, on their white background.
+ */
+const INK_MAX_PIXELS = 1200 * 600;
+function inkify(img) {
+  if (img.dataset.ink) return;
+  img.dataset.ink = 'checked';
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h || w * h > INK_MAX_PIXELS) return;
+  try {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, w, h);
+    const px = data.data;
+    let white = 0; let colour = 0; let ink = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 20) { white++; continue; } // already transparent
+      const r = px[i]; const g = px[i + 1]; const b = px[i + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 48) colour++;
+      else if (r + g + b > 690) white++;
+      else ink++;
+    }
+    const n = w * h;
+    if (colour > n * 0.01 || white < n * 0.5 || !ink) return; // a coloured / dark picture: keep it
+    for (let i = 0; i < px.length; i += 4) { // black ink, its darkness as opacity
+      const lum = (px[i] + px[i + 1] + px[i + 2]) / 3;
+      px[i + 3] = Math.round((px[i + 3] * (255 - lum)) / 255);
+      px[i] = 0; px[i + 1] = 0; px[i + 2] = 0;
+    }
+    ctx.putImageData(data, 0, 0);
+    c.toBlob((blob) => {
+      if (!blob) return;
+      img.src = URL.createObjectURL(blob);
+      img.classList.add('ink');
+    }, 'image/png');
+  } catch { /* unreadable picture: shown as it is */ }
+}
+document.addEventListener('load', (e) => {
+  if (e.target instanceof HTMLImageElement && e.target.classList.contains('opt-img')) inkify(e.target);
+}, true);
+
 // ---------------------------------------------------------------- Reading passage / shared figure (stays fixed above its questions)
 /** range: [first, last] question numbers of this passage, shown in the title when it covers several questions. */
 /** A long passage (or a big figure with text) doesn't fit above the question: it goes in a side column / phone drawer. */
