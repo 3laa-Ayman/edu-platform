@@ -175,6 +175,18 @@ const sqrtChecks = [
   ['√(√٢)', (h) => (h.match(/class="sqrt /g) || []).length === 2 && !/[\uE000-\uEFFF]/.test(h)],
   ['ظا(−\u2068π\u2069/٦)', (h) => h.includes('<span class="frac-num">\u2068π\u2069</span><span class="frac-den">٦</span>')],
   ['جذر ٥', (h) => h === 'جذر ٥'],
+  // Audit of the bank (Dec 2026): forms that showed wrong on the platform
+  ['ω = 2π/T', (h) => /^<bdi[^>]*>ω = <span class="frac">/.test(rich('ω = 2π/T'))], // eslint-disable-line no-undef
+  ['٢٧^{٢/٣}', (h) => h.includes('<sup>٢/٣</sup>') && !h.includes('frac')],
+  ['(−١)^{ن − ١}/(٢ن + ١)', (h) => h.includes('<span class="frac-num">(−١)<sup>ن − ١</sup></span>')],
+  ['η = P_مفيدة / P_داخلة', (h) => h.includes('P<sub>مفيدة</sub>') && !h.includes('_')],
+  ['W_out = PΔV', (h) => h.includes('W<sub>out</sub>')],
+  ['ناتج عدم تربيع [Ag⁺]', (h) => !h.includes('<sup>')],
+  ['g/4π²', (h) => h.includes('<span class="frac-den">4π²</span>')],
+  ['E = |ΔV/Δx|', () => /^<bdi[^>]*>E = \|<span class="frac">.*\|<\/bdi>$/.test(rich('E = |ΔV/Δx|'))], // eslint-disable-line no-undef
+  ['مادتان A وB', (h) => h.endsWith('و B')],
+  ['فإن μ(س) =', (h) => h.includes('\u2068μ\u2069(س)')],
+  ['الفقرة 3: "it is" يعني', () => rich('الفقرة 3: "it is" يعني').startsWith('الفقرة 3: <bdi')], // eslint-disable-line no-undef
 ];
 for (const [input, test] of sqrtChecks) {
   const got = flat(rich(input)); // eslint-disable-line no-undef

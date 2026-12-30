@@ -236,7 +236,7 @@ th { color: var(--muted); font-weight: 600; font-size: .82rem; white-space: nowr
 .opt-body { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .opt-img { max-width: 100%; max-height: 140px; border-radius: 8px; background: #fff; }
 /* Black-on-white option pictures (student.js inkify): transparent, the ink in the text colour of the theme. */
-.opt-img.ink { background: transparent; border-radius: 0; }
+.opt-img.ink { background: transparent; border-radius: 0; height: auto; max-height: none; max-width: 100%; vertical-align: middle; }
 :root[data-theme="dark"] .opt-img.ink { filter: invert(.92); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) .opt-img.ink { filter: invert(.92); } }
 .review .q-img { max-height: 200px; margin: 6px 0; }

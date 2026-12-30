@@ -27,10 +27,14 @@ function normalizeMath(text) {
     .replace(/(\d)\s+[xX]\s+(?=10\s*(?:\^|\*\*))/g, '$1×')
     .replace(/([A-Za-z0-9)\]])\s*\*\*\s*(?=[-−+]?[A-Za-z0-9(])/g, '$1^') // x**2 (markdown **bold** is left alone)
     .replace(/\s*\^\s*/g, '^')
-    .replace(/([\^_])\(([^()]*)\)/g, '$1{$2}')
+    // W_out، V_in، v_max، V_AB: a word index is one subscript (a single letter stays one: H_2O)
+    .replace(/([A-Za-z\u0370-\u03FF])_(in|out|max|min|[A-Z]{2})(?![A-Za-z])/g, '$1_{$2}')
+    .replace(/([\u0621-\u064A])\u200C(?=[\^_])/g, '$1') // a ZWNJ between a letter and its power (ب‌^{−٣}); ‌_٥ق_٣ keeps it
+    .replace(/([\^_])\(((?:[^()]|\([^()]*\))*)\)/g, '$1{$2}') // ^(…) and ^((ن−١)/٢)
     .replace(/(\S)\s+(?:أُس|أس|اس)\s+([-−+]?[0-9٠-٩]+)/g, '$1^{$2}')
-    .replace(/(\S)\s+تربيع(?=$|[\s.,،؛؟?!)])/g, '$1^{2}')
-    .replace(/(\S)\s+تكعيب(?=$|[\s.,،؛؟?!)])/g, '$1^{3}')
+    // «س تربيع» / «٥ تكعيب» — after a number, a Latin letter, a bracket or ONE Arabic letter, not a word («عدم تربيع»)
+    .replace(/((?:^|[\s(])[\u0621-\u064A]|[0-9٠-٩A-Za-z)\]])\s+تربيع(?=$|[\s.,،؛؟?!)])/g, '$1^{2}')
+    .replace(/((?:^|[\s(])[\u0621-\u064A]|[0-9٠-٩A-Za-z)\]])\s+تكعيب(?=$|[\s.,،؛؟?!)])/g, '$1^{3}')
     .replace(/(^|[^A-Za-z0-9.])(\d+(?:\.\d+)?)[eE]([+-]?)(\d+)(?![A-Za-z0-9])/g,
       (_, pre, m, sign, e) => `${pre}${m}×10^{${sign === '-' ? '-' : ''}${Number(e)}}`);
 }
@@ -40,7 +44,7 @@ function normalizeMath(text) {
  * browser reorders its brackets and spaces around the Arabic words. Must contain a Latin letter (checked when matching).
  */
 // Unicode sub/superscript digits (CH₄, m², 10⁻¹⁹), Greek letters (ΔH, λ), reaction arrows (⇌ →) and ½ ¼ ¾ belong to the formula.
-const LTR_RUN = /(?:[A-Za-z0-9\u0370-\u03FF\u00BC-\u00BE\u2150-\u215E]|[-−–+](?=\s?[0-9])|[(\[{](?=[A-Za-z0-9]))[A-Za-z0-9 .,:;!?'"=+\-−–*/%<>()[\]{}^_×÷·&|#@$\\~°µΩ\u0370-\u03FF\u00BC-\u00BE\u2150-\u215E⇌⇄↔→←⟶⟵⇒⇔≈≠≤≥\u2070-\u207E\u2080-\u208E\u00B9\u00B2\u00B3]*[A-Za-z0-9)\]}'"%°\u2070-\u207E\u2080-\u208E\u00B9\u00B2\u00B3]/g;
+const LTR_RUN = /(?:[A-Za-z0-9\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153\u0370-\u03FF\u00BC-\u00BE\u2150-\u215E]|[-−–+](?=\s?[0-9])|[(\[{|](?=[A-Za-z0-9\u0370-\u03FF])|["'“‘](?=[A-Za-z]))[A-Za-z0-9\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153 .,:;!?'"=+\-−–*/%<>()[\]{}^_×÷·&|#@$\\~°µΩ\u0370-\u03FF\uE000-\uEFFF′″“”‘’\u00BC-\u00BE\u2150-\u215E⇌⇄↔→←⟶⟵⇒⇔≈≠≤≥\u2070-\u207E\u2080-\u208E\u00B9\u00B2\u00B3]*[A-Za-z0-9\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153)\]}'"%°\u2070-\u207E\u2080-\u208E\u00B9\u00B2\u00B3\uE000-\uEFFF′″|”’]/g;
 
 /** Formats one piece of text: escape, then exponents / subscripts. */
 function richChunk(text) {
@@ -63,7 +67,15 @@ function extractFractions(t) {
   const parts = [];
   const POWER = /^[\^_](?:\{[^{}]*\}|[-−+]?[0-9٠-٩]+|[A-Za-z\u0621-\u064A])/;
   // Greek too (2πr/l), with the invisible isolate marks greekiso puts around it (π/٦), and radicals (١/√٣).
-  const isTerm = (c) => /[0-9٠-٩.A-Za-z\u0621-\u064A\u0391-\u03A9\u03B1-\u03C9^_{}\u2068\u2069\uE000-\uEFFF]/.test(c || '');
+  const isTerm = (c) => /[0-9٠-٩.A-Za-z\u0621-\u064A\u0391-\u03A9\u03B1-\u03C9^_{}\u2068\u2069\uE000-\uEFFF\u00B2\u00B3\u00B9\u2070-\u209F]/.test(c || ''); // ² ₂ too: 4π²/g
+  const matchBrace = (j, dir) => { // index of the brace matching t[j] ('{' going right, '}' going left), or -1
+    let depth = 0;
+    for (let k = j; k >= 0 && k < t.length; k += dir) {
+      if (t[k] === '{' || t[k] === '}') depth += (t[k] === (dir > 0 ? '{' : '}')) ? 1 : -1;
+      if (depth === 0) return k;
+    }
+    return -1;
+  };
   const operand = (from, dir) => { // dir -1: left of the slash, +1: right of it
     let i = from;
     while (t[i] === ' ') i += dir;
@@ -83,13 +95,16 @@ function extractFractions(t) {
       }
       return null;
     }
-    // A number (3, ٣, 1.5) or a short algebra term (س، ٢س، س^٢، x).
+    // A number (3, ٣, 1.5) or a short algebra term (س، ٢س، س^٢، x); a power's {…} is taken whole (٢^{ن − ١}).
     let j = i;
-    while (isTerm(t[j])) j += dir;
+    while (isTerm(t[j])) {
+      const brace = t[j] === (dir > 0 ? '{' : '}') ? matchBrace(j, dir) : -1;
+      j = brace >= 0 ? brace + dir : j + dir;
+    }
     if (j === i) return null;
     const [a, b] = dir < 0 ? [j + 1, i + 1] : [i, j];
     // (س + ١)^٢ on the left: the scan stopped at the power — take the bracket with it.
-    if (dir < 0 && /^[\^_]/.test(t.slice(a, b)) && t[a - 1] === ')') {
+    if (dir < 0 && /^[\^_\uE000-\uEFFF]/.test(t.slice(a, b)) && t[a - 1] === ')') { // also an Arabic power (placeholder)
       const br = operand(a - 1, -1);
       if (br) return { start: br.start, end: b, inner: t.slice(br.start, b), paren: true };
     }
@@ -98,8 +113,11 @@ function extractFractions(t) {
   };
   let out = '';
   let last = 0;
+  let braces = 0; // a slash inside a power's {…} (٢^{٢/٣}) stays inline, small, in the exponent
   for (let i = 0; i < t.length; i++) {
-    if (t[i] !== '/' || t[i - 1] === '/' || t[i + 1] === '/') continue;
+    if (t[i] === '{') braces++;
+    else if (t[i] === '}' && braces) braces--;
+    if (t[i] !== '/' || braces || t[i - 1] === '/' || t[i + 1] === '/') continue;
     const left = operand(i - 1, -1);
     const right = left && operand(i + 1, 1);
     if (!left || !right || left.start < last) continue;
@@ -117,8 +135,9 @@ function extractFractions(t) {
       const after = t.slice(right.end).match(/^\s*(\S)/)?.[1];
       if (before === '/' || after === '/') continue;
     }
-    out += t.slice(last, left.start) + `\u0003${parts.length}\u0004`;
-    parts.push(`<span class="frac"><span class="frac-num">${rich(left.inner)}</span><span class="frac-den">${rich(right.inner)}</span></span>`);
+    // One private-use character (like a radical), so a fraction stays inside the formula around it: ω = 2π/T.
+    RADICALS.list.push(`<span class="frac"><span class="frac-num">${rich(left.inner)}</span><span class="frac-den">${rich(right.inner)}</span></span>`);
+    out += t.slice(last, left.start) + String.fromCharCode(0xE000 + RADICALS.list.length - 1);
     last = right.end;
     i = right.end - 1;
   }
@@ -162,6 +181,45 @@ function extractRadicals(t) {
   return out;
 }
 
+/**
+ * An Arabic index or exponent on a Latin / Greek symbol (P_مفيدة، v_أبعد، ΣI_داخل، t_{كلي}) would split the formula
+ * at the Arabic word (the LTR run stops there) and leave a bare "_". It becomes a placeholder like a radical, so
+ * the formula stays one left-to-right piece.
+ */
+function extractScripts(t) {
+  return t.replace(/([A-Za-z\u0370-\u03FF0-9)\]\u2080-\u208E\u2070-\u207E])([\^_])(?:\{([^{}]*[\u0621-\u064A][^{}]*)\}|([\u0621-\u064A\u0640]+))/g,
+    (_, base, op, braced, word) => {
+      RADICALS.list.push(supSub(op, rich(braced ?? word)));
+      return base + String.fromCharCode(0xE000 + RADICALS.list.length - 1);
+    });
+}
+
+/**
+ * A Greek letter inside Arabic math (μ(س)، Σ(الكتلة × …)، ٠ ≤ θ ≤ π/٢) is isolated (FSI … PDI, like greekiso.py does in
+ * the sheets), else the browser reorders the Arabic around it. Not when a Latin letter or a Western digit is its
+ * nearest neighbour on either side (ω = 2π/T، ΔH، θ = 30°): that is a left-to-right formula.
+ */
+function isolateGreek(t) {
+  if (!/[\u0370-\u03FF]/.test(t)) return t;
+  const side = (i, dir) => {
+    for (let k = i + dir; k >= 0 && k < t.length && t[k] !== '\n'; k += dir) {
+      const c = t[k];
+      if (/[A-Za-z0-9]/.test(c)) return 'ltr';
+      if (/[\u0600-\u06FF]/.test(c)) return 'rtl';
+    }
+    return '';
+  };
+  let out = '';
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (!/[\u0370-\u03FF]/.test(c) || t[i - 1] === '\u2068') { out += c; continue; }
+    const l = side(i, -1);
+    const r = side(i, 1);
+    out += l !== 'ltr' && r !== 'ltr' && (l === 'rtl' || r === 'rtl') ? `\u2068${c}\u2069` : c;
+  }
+  return out;
+}
+
 function rich(text) {
   if (!RADICALS.depth) RADICALS.list = [];
   RADICALS.depth++;
@@ -171,7 +229,9 @@ function rich(text) {
 function richInner(text) {
   // Markdown bold (e.g. in AI explanations) → placeholder chars, so it never ends up split by an LTR run.
   // Units as in the book: J/(g·°C) → J/g·°C, kJ/(mol·K) → kJ/mol·K (brackets around a unit-only denominator dropped).
-  const fr = extractFractions(extractRadicals(normalizeMath(text))
+  // «و» never glued to a symbol, number or bracket («A وB» → «A و B», «و(٣، −٢)» → «و (٣، −٢)»), as in the book.
+  const spaced = String(text ?? '').replace(/(^|[\s(،؛:])و(?=[0-9A-Za-z(٠-٩√\u0370-\u03FF\u2068])/g, '$1و ');
+  const fr = extractFractions(extractScripts(extractRadicals(normalizeMath(isolateGreek(spaced))))
     .replace(/([A-Za-zµΩ°])\/\(([A-Za-zµΩ°·⋅. ]+)\)/g, (m, a, unit) => (/[A-Za-z]/.test(unit) ? `${a}/${unit.trim()}` : m)));
   const t = fr.text.replace(/\*\*([^*\n]+?)\*\*/g, '\u0001$1\u0002');
   let out = '';
@@ -202,6 +262,12 @@ function richInner(text) {
       handle(pos + b + 1 + lead, after.slice(lead));
       return;
     }
+    // «الفقرة 3: "it is …"»، «ص 57 "The …"»: the number belongs to the Arabic before it, the quote starts the English.
+    const num = run.match(/^[0-9]+\s*(?::\s*|\s+(?=["“'‘]))(?=["“'‘A-Za-z])/);
+    if (num && /[\u0600-\u06FF]\s*$/.test(t.slice(Math.max(0, pos - 12), pos))) {
+      handle(pos + num[0].length, run.slice(num[0].length));
+      return;
+    }
     // A closing bracket with no partner in the run belongs to the Arabic sentence around it: «(… O = 16)».
     while (/[)\]}]$/.test(run) && count(run, '(') + count(run, '[') + count(run, '{') < count(run, ')') + count(run, ']') + count(run, '}')) run = run.slice(0, -1).trimEnd();
     // An equation written in Arabic words («سرعة تكوّن HI = 2 × سرعة اختفاء H₂») reads right-to-left: when the run is
@@ -211,7 +277,9 @@ function richInner(text) {
     }
     // Latin text/units, or a signed number (−273، −5): its sign must stay on its left —
     // or numbers joined by a dash / operator (4–5%، 10-20، 5 - 3 = 2), which would otherwise be read right-to-left.
-    if (!/[A-Za-z]/.test(run) && !/^[-−–+]\s?[0-9]/.test(run) && !/[0-9]\s?[-−–+=×÷/]\s?[0-9]/.test(run)) return;
+    // A Greek formula (ω = 2π/T، λ = 2d) too, so its fraction / sides keep their order.
+    if (!/[A-Za-z]/.test(run) && !/^[-−–+]\s?[0-9]/.test(run) && !/[0-9]\s?[-−–+=×÷/]\s?[0-9]/.test(run)
+      && !(/[\u0370-\u03FF]/.test(run) && /[=×+\-−–/·÷<>≤≥≈\uE000-\uEFFF]/.test(run))) return;
     // A formula followed by a new quantity (CH₄ ΔH = −891 kJ/mol): two pieces, so the formula stays next to its
     // Arabic name and the quantity follows it.
     const pieces = [];

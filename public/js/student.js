@@ -551,6 +551,8 @@ async function openAnnouncements() {
 
 // ---------------------------------------------------------------- Images (served from /api/media, same origin)
 const qImage = (url, alt) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="q-img-link"><img class="q-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy"></a>` : '');
+/** A question / passage with no Arabic at all (English, French) reads left-to-right, aligned left. */
+const ltrDir = (text) => (/[A-Za-z]/.test(text || '') && !/[\u0600-\u06FF]/.test(text || '') ? ' dir="ltr"' : '');
 const optImage = (url, alt) => (url ? `<img class="opt-img" src="${esc(url)}" alt="${esc(alt)}" loading="lazy">` : '');
 
 /**
@@ -559,6 +561,7 @@ const optImage = (url, alt) => (url ? `<img class="opt-img" src="${esc(url)}" al
  * figures, photos) are left as they are, on their white background.
  */
 const INK_MAX_PIXELS = 1200 * 600;
+const INK_PX_PER_EM = 36;
 function inkify(img) {
   if (img.dataset.ink) return;
   img.dataset.ink = 'checked';
@@ -587,10 +590,28 @@ function inkify(img) {
       px[i + 3] = Math.round((px[i + 3] * (255 - lum)) / 255);
       px[i] = 0; px[i + 1] = 0; px[i + 2] = 0;
     }
+    // Trim the empty margin, and size the picture close to the text around it (about 36 picture pixels per em,
+    // measured on the uploaded equation pictures) instead of its own, often huge, size.
+    let top = h; let bottom = -1; let left = w; let right = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (px[(y * w + x) * 4 + 3] > 40) {
+          if (y < top) top = y; if (y > bottom) bottom = y; if (x < left) left = x; if (x > right) right = x;
+        }
+      }
+    }
+    if (bottom < 0) return;
     ctx.putImageData(data, 0, 0);
-    c.toBlob((blob) => {
+    const pad = 6;
+    const x0 = Math.max(0, left - pad); const y0 = Math.max(0, top - pad);
+    const cw = Math.min(w, right + pad + 1) - x0; const ch = Math.min(h, bottom + pad + 1) - y0;
+    const out = document.createElement('canvas');
+    out.width = cw; out.height = ch;
+    out.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch);
+    out.toBlob((blob) => {
       if (!blob) return;
       img.src = URL.createObjectURL(blob);
+      img.style.width = `${(cw / INK_PX_PER_EM).toFixed(2)}em`;
       img.classList.add('ink');
     }, 'image/png');
   } catch { /* unreadable picture: shown as it is */ }
@@ -613,13 +634,13 @@ function passageBox(p, range, { open = true, side = false } = {}) {
     return `<div class="p-backdrop" data-passage-close></div>
       <aside class="passage-side" data-passage="${p.id}" aria-label="${what}">
         <header class="ps-head"><b>📖 ${what}${nums}</b><button type="button" class="btn ghost tiny ps-close" data-passage-close>✕ إغلاق</button></header>
-        <div class="ps-body">${p.text ? `<p class="passage-text">${rich(p.text)}</p>` : ''}${qImage(p.image, what)}</div>
+        <div class="ps-body">${p.text ? `<p class="passage-text"${ltrDir(p.text)}>${rich(p.text)}</p>` : ''}${qImage(p.image, what)}</div>
       </aside>
       <button type="button" class="btn primary p-open" data-passage-open>📖 اعرض ${what}${nums}</button>`;
   }
   return `<details class="passage" data-passage="${p.id}" ${open ? 'open' : ''}>
     <summary>${p.text ? '📖' : '🖼️'} ${what}${nums} <small class="muted">(اضغط للإخفاء/الإظهار)</small></summary>
-    <div class="passage-body">${p.text ? `<p class="passage-text">${rich(p.text)}</p>` : ''}${qImage(p.image, what)}</div>
+    <div class="passage-body">${p.text ? `<p class="passage-text"${ltrDir(p.text)}>${rich(p.text)}</p>` : ''}${qImage(p.image, what)}</div>
   </details>`;
 }
 // Phone drawer for long passages (one handler for practice and competitions).
@@ -658,7 +679,7 @@ function questionCard(q, idx, total) {
       <span>${esc(q.subject || '')}${q.lesson ? ` · ${esc(q.lesson)}` : ''}</span>
       ${q.category === 'past_exam' ? badge(`امتحان سابق${q.exam_year ? ` ${q.exam_year}` : ''}`, 'mid') : ''}
     </div>
-    ${q.question ? `<h2 class="q-text">${rich(q.question)}</h2>` : ''}
+    ${q.question ? `<h2 class="q-text"${ltrDir(q.question)}>${rich(q.question)}</h2>` : ''}
     ${qImage(q.image, 'صورة السؤال')}
     <div class="options">
       ${['A', 'B', 'C', 'D'].map((k, i) => (!q.options[k] && !q.option_images?.[k] ? '' : `<button class="option" data-action="choose" data-key="${k}"><span class="opt-key">${'أبجد'[i]}</span>
@@ -1122,7 +1143,7 @@ Views.competition = async (el, { id }) => {
           ? (isLongPassage(q.passage)
             ? `<div class="passage-group split">${passageBox(q.passage, passageRange(entry.questions, i), { side: true })}<div class="pg-qs">`
             : `<div class="passage-group"><div class="pg-qs">${passageBox(q.passage, passageRange(entry.questions, i))}`) : ''}<div class="card qcard" id="cq-${q.question_id}">
-          <div class="q-meta"><span>سؤال ${q.number}</span><span class="unanswered-tag">لم تُجب بعد</span></div>${q.question ? `<h2 class="q-text">${rich(q.question)}</h2>` : ''}${qImage(q.image, 'صورة السؤال')}
+          <div class="q-meta"><span>سؤال ${q.number}</span><span class="unanswered-tag">لم تُجب بعد</span></div>${q.question ? `<h2 class="q-text"${ltrDir(q.question)}>${rich(q.question)}</h2>` : ''}${qImage(q.image, 'صورة السؤال')}
           <div class="options">${q.options.map((o) => `<label class="option radio"><input type="radio" name="q${q.question_id}" value="${o.key}" ${saved[q.question_id] === o.key ? 'checked' : ''}><span class="opt-body">${o.text ? `<span>${rich(o.text)}</span>` : ''}${optImage(o.image, 'اختيار')}</span></label>`).join('')}</div>
         </div>${q.passage && entry.questions[i + 1]?.passage?.id !== q.passage.id ? '</div></div>' : ''}`).join('')}
         <button class="btn primary block" type="submit">تسليم الإجابات</button></form>`;
