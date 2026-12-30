@@ -220,6 +220,30 @@ function isolateGreek(t) {
   return out;
 }
 
+/**
+ * Geometry names made of point letters (أب، بج، جأ، أبج) are written in the book as separate letters, not joined
+ * like a word: «بج = جأ»، «(أب)^٢»، «∠أبج». A zero-width non-joiner goes between the letters. Only where it is
+ * clearly a name: two letters next to an operator / in brackets / after ∠ △, three letters in brackets or after ∠ △.
+ */
+const NOT_POINT_NAMES = new Set(['لا', 'من', 'في', 'عن', 'أن', 'إن', 'هو', 'هي', 'ما', 'أو', 'ثم', 'لو', 'قد', 'كل', 'مع', 'بل',
+  'كم', 'ذا', 'يا', 'إذ', 'لم', 'لن', 'نعم', 'سم', 'مم', 'جم', 'مل', 'كجم', 'لتر', 'ثا', 'دق', 'سا', 'إذا', 'إلا', 'إذن', 'أي', 'ذو', 'غير', 'كما',
+  'جا', 'جتا', 'ظا', 'ظتا', 'قا', 'قتا', 'لو', 'لط', 'نها', 'لـو']); // functions: جا^٢س، ظا(…)
+function splitPointNames(t) {
+  if (!/[=≠⊥∥≅~<>+−×÷⇐⇒∠△^²(]/.test(t)) return t;
+  return t.replace(/(^|[^\u0621-\u064A\u0640\u064B-\u0652\u200C])([\u0621-\u064A]{2,3})(?![\u0621-\u064A\u0640\u064B-\u0652\u200C])/g,
+    (m, pre, w, at) => {
+      if (NOT_POINT_NAMES.has(w) || w.startsWith('ال')) return m;
+      const start = at + pre.length;
+      const before = t.slice(0, start);
+      const after = t.slice(start + w.length);
+      const inBrackets = /\($/.test(before) && /^\)/.test(after);
+      const angle = /[∠△]\s?$/.test(before);
+      const op = /[=≠⊥∥≅~<>+−×÷⇐⇒]\s?$/.test(before) || /^\s?[=≠⊥∥≅~<>+−×÷⇐⇒^²]/.test(after);
+      if (!(inBrackets || angle || (w.length === 2 && op))) return m;
+      return pre + [...w].join('\u200C');
+    });
+}
+
 function rich(text) {
   if (!RADICALS.depth) RADICALS.list = [];
   RADICALS.depth++;
@@ -231,7 +255,7 @@ function richInner(text) {
   // Units as in the book: J/(g·°C) → J/g·°C, kJ/(mol·K) → kJ/mol·K (brackets around a unit-only denominator dropped).
   // «و» never glued to a symbol, number or bracket («A وB» → «A و B», «و(٣، −٢)» → «و (٣، −٢)»), as in the book.
   const spaced = String(text ?? '').replace(/(^|[\s(،؛:])و(?=[0-9A-Za-z(٠-٩√\u0370-\u03FF\u2068])/g, '$1و ');
-  const fr = extractFractions(extractScripts(extractRadicals(normalizeMath(isolateGreek(spaced))))
+  const fr = extractFractions(extractScripts(extractRadicals(normalizeMath(isolateGreek(splitPointNames(spaced)))))
     .replace(/([A-Za-zµΩ°])\/\(([A-Za-zµΩ°·⋅. ]+)\)/g, (m, a, unit) => (/[A-Za-z]/.test(unit) ? `${a}/${unit.trim()}` : m)));
   const t = fr.text.replace(/\*\*([^*\n]+?)\*\*/g, '\u0001$1\u0002');
   let out = '';

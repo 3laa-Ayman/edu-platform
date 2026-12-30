@@ -186,6 +186,8 @@ const sqrtChecks = [
   ['E = |ΔV/Δx|', () => /^<bdi[^>]*>E = \|<span class="frac">.*\|<\/bdi>$/.test(rich('E = |ΔV/Δx|'))], // eslint-disable-line no-undef
   ['مادتان A وB', (h) => h.endsWith('و B')],
   ['فإن μ(س) =', (h) => h.includes('\u2068μ\u2069(س)')],
+  ['(بج)^٢ = ١٣ ⇐ بج = جأ', (h) => h.startsWith('(ب\u200Cج)<sup>') && h.endsWith('ب\u200Cج = ج\u200Cأ')],
+  ['جا^٢س + جتا^٢س = ١، عدد = ٥', (h) => !h.includes('\u200C')],
   ['الفقرة 3: "it is" يعني', () => rich('الفقرة 3: "it is" يعني').startsWith('الفقرة 3: <bdi')], // eslint-disable-line no-undef
 ];
 for (const [input, test] of sqrtChecks) {
