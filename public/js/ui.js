@@ -408,6 +408,34 @@ function toast(msg, type = 'ok') {
   toastTimer = setTimeout(() => { t.className = 'toast'; }, 4000);
 }
 
+/**
+ * Copy text. Some browsers refuse the clipboard (the in-app browsers of Facebook / Instagram, plain http): then the
+ * old copy command is tried, and if that fails too the text is shown selected so the student can copy it by hand.
+ */
+async function copyText(text, done = 'تم النسخ ✓') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+    return;
+  } catch { /* try the old way */ }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  if (ok) { toast(done); return; }
+  const m = modal(`<h2>انسخ يدويًا</h2><p class="muted">اضغط مطولًا على النص واختر «نسخ».</p>
+    <input class="copy-manual mono" dir="ltr" readonly value="${esc(text)}">`);
+  const inp = m.querySelector('.copy-manual');
+  inp.focus();
+  inp.select();
+}
+
 function modal(html) {
   $('#modal-body').innerHTML = html;
   $('#modal').hidden = false;

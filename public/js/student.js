@@ -33,7 +33,7 @@ Views.login = async (el) => {
       }
       API.setToken(r.token);
       await State.refresh();
-      location.hash = State.user.role === 'admin' ? '#/admin' : '#/';
+      location.hash = afterLogin();
     } catch (err) {
       if (err.code === 'DEVICE_LIMIT') {
         $('#device-limit', el).innerHTML = deviceLimitNotice(err);
@@ -87,7 +87,7 @@ async function googleSignIn(el, credential) {
     }
     API.setToken(r.token);
     await State.refresh();
-    location.hash = State.user.role === 'admin' ? '#/admin' : '#/';
+    location.hash = afterLogin();
   } catch (err) {
     if (err.code === 'DEVICE_LIMIT' && limit) { limit.innerHTML = deviceLimitNotice(err); return; }
     toast(errorText(err), 'err');
@@ -117,14 +117,14 @@ Views.googleProfile = async (el) => {
     API.setToken(r.token);
     await State.refresh();
     toast(r.message);
-    location.hash = '#/';
+    location.hash = afterLogin();
   });
 };
 
 /** First visit: the student picks their track; only its subjects (plus the common ones) are open to them. */
 Views.chooseTrack = async (el) => {
   const { tracks, common_subjects: common, my_track_id: mine } = await API.get('/tracks');
-  if (mine) { State.needsTrack = false; location.hash = '#/'; return; }
+  if (mine) { State.needsTrack = false; location.hash = afterLogin(); return; }
   el.innerHTML = `<div class="choose-track">
     <h1 class="page-head">اختر نظامك</h1>
     <p class="muted">اختر نظام البكالوريا الذي تدرسه، وستظهر لك مواده فقط${common.length && tracks.some((t) => t.subjects.length) ? ` بالإضافة إلى المواد المشتركة (${esc(common.join('، '))})` : ''}.
@@ -139,7 +139,7 @@ Views.chooseTrack = async (el) => {
       await API.post('/tracks/choose', { track_id: Number(b.dataset.id) });
       await State.refresh();
       toast(`تم اختيار نظام ${b.dataset.name} ✓`);
-      location.hash = '#/';
+      location.hash = afterLogin();
     }),
   });
 };
@@ -176,7 +176,7 @@ Views.verifyDevice = async (el) => {
       API.setToken(r.token);
       await State.refresh();
       toast('تم تأكيد الجهاز ✓');
-      location.hash = '#/';
+      location.hash = afterLogin();
     } catch (err) {
       if (err.code === 'DEVICE_LIMIT') { done(); $('#device-limit', el).innerHTML = deviceLimitNotice(err); return; }
       if (err.status === 401) { done(); location.hash = '#/login'; }
@@ -320,7 +320,7 @@ Views.setPassword = async (el) => {
       <div class="big mono">${esc(r.student_code)}</div>
       <div class="row center"><button class="btn ghost" data-action="copy">نسخ الكود</button><a class="btn primary" href="#/">ادخل إلى حسابك</a></div>
     </div>`;
-    onAction(el, { copy: () => navigator.clipboard?.writeText(r.student_code).then(() => toast('تم نسخ الكود')) });
+    onAction(el, { copy: () => copyText(r.student_code, 'تم نسخ الكود') });
   });
 };
 
@@ -422,7 +422,7 @@ Views.home = async (el) => {
         : empty('لم تحل أي أسئلة بعد. ابدأ التدريب ليظهر تقييمك.', '<a class="btn primary" href="#/practice">ابدأ التدريب</a>')}
     </section>`;
   onAction(el, {
-    copy: () => navigator.clipboard?.writeText(u.student_code).then(() => toast('تم نسخ الكود')),
+    copy: () => copyText(u.student_code, 'تم نسخ الكود'),
     readAnn: (b) => markAnnouncementRead(b),
     readNote: (b) => run(b, async () => {
       await API.post(`/notifications/${b.dataset.id}/read`);
@@ -1424,7 +1424,8 @@ Views.subscribe = async (el, params = {}, query = {}) => {
           <div class="grid2">
             <label><span id="sender-label">الرقم الذي حوّلت منه</span><input name="sender_account" required minlength="5" dir="ltr"></label>
             <label>رقم العملية (من الإيصال)<input name="transfer_ref" dir="ltr"></label>
-            <label class="span2">صورة الإيصال (سكرين شوت)<input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" required></label>
+            <label class="span2">صورة الإيصال (سكرين شوت)<span class="file-pick"><input type="file" name="receipt" accept="image/png,image/jpeg,image/webp,application/pdf" required>
+              <span class="btn ghost tiny">📎 اختر صورة الإيصال</span><span class="file-name muted">لم تختر صورة بعد</span></span></label>
           </div>
           <button class="btn primary" type="submit">رفع الإيصال للمراجعة</button>
           <p class="muted small">تراجع الإدارة الإيصال وتفعّل اشتراكك، وستجد الحالة بالأسفل في «مدفوعاتي».</p></div></div>
@@ -1441,7 +1442,7 @@ Views.subscribe = async (el, params = {}, query = {}) => {
       sel.value = b.dataset.plan; showAmount();
       $('#mf', el).scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
-    copy: (b) => navigator.clipboard?.writeText(b.dataset.copy).then(() => toast('تم النسخ ✓')),
+    copy: (b) => copyText(b.dataset.copy),
     pay: (b) => run(b, async () => {
       const r = await API.post('/payments/checkout', { plan_code: b.dataset.plan, provider: b.dataset.provider });
       if (r.checkout_url) { location.href = r.checkout_url; return; }
@@ -1467,6 +1468,13 @@ Views.subscribe = async (el, params = {}, query = {}) => {
     $('#pay-amount', el).textContent = opt ? `${opt.dataset.price} جنيه` : '';
   };
   $('#mf [name=plan_code]', el).addEventListener('change', showAmount);
+  const receipt = $('#mf [name=receipt]', el);
+  receipt?.addEventListener('change', () => {
+    const name = receipt.files[0]?.name;
+    const label = $('#mf .file-name', el);
+    label.textContent = name || 'لم تختر صورة بعد';
+    label.classList.toggle('muted', !name);
+  });
   showAmount();
   if (query.paid && (!back || back.status === 'pending')) {
     const tries = Number(sessionStorage.getItem('payWait') || 0);

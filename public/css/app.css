@@ -430,7 +430,13 @@ td .row { flex-wrap: wrap; }
 .support-fab:hover { filter: brightness(1.05); }
 .support-fab.locked { background: #5f6b7a; }
 .support-fab[hidden] { display: none; }
-@media (max-width: 600px) { .support-fab { bottom: 14px; left: 14px; padding: 10px 14px; font-size: .92rem; } }
+/* On phones: a round icon in the corner, and room under the page so it never covers an option or a button */
+@media (max-width: 600px) {
+  .support-fab { bottom: 12px; left: 12px; width: 48px; height: 48px; padding: 0; justify-content: center; }
+  .support-fab .wa-icon { width: 24px; height: 24px; }
+  .support-fab .fab-label { display: none; }
+  body:has(.support-fab:not([hidden])) .site-footer { padding-bottom: 72px; }
+}
 .support-fab .wa-icon { flex: none; }
 
 /* Privacy policy & footer */
@@ -536,3 +542,9 @@ bdi.nw { white-space: nowrap; }
 .sqrt-sign { width: .62em; min-height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6px; stroke-linejoin: round; stroke-linecap: round; }
 .sqrt.rtl .sqrt-sign { transform: scaleX(-1); }
 .sqrt-body { border-top: 1.6px solid currentColor; padding: .12em .14em 0; line-height: 1.15; }
+
+/* Choosing a file with an Arabic button (the browser's own one says «Choose File») */
+.file-pick { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.file-pick input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-pick .file-name { font-size: .9rem; overflow-wrap: anywhere; }
+.copy-manual { width: 100%; font-size: 1.1rem; text-align: center; }

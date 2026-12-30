@@ -110,6 +110,19 @@ function renderTopbar(path) {
   });
 }
 
+/**
+ * The page a visitor was going to when they were asked to log in (a link to a competition sent on WhatsApp…): after
+ * logging in they land there instead of the home page. A student who still has to pick a track picks it first.
+ */
+const AFTER_LOGIN_KEY = 'afterLogin';
+function afterLogin() {
+  const home = State.user?.role === 'admin' ? '#/admin' : '#/';
+  if (State.user?.role === 'student' && State.needsTrack) return '#/choose-track';
+  const saved = sessionStorage.getItem(AFTER_LOGIN_KEY);
+  sessionStorage.removeItem(AFTER_LOGIN_KEY);
+  return saved && /^#\/[\w\-/?=&%.]*$/.test(saved) && saved !== '#/choose-track' ? saved : home;
+}
+
 async function render() {
   Cleanup.forEach((fn) => fn());
   Cleanup.splice(1); // keep the permanent competition-timer cleanup, drop per-page ones
@@ -127,7 +140,11 @@ async function render() {
 
   if (!route) { location.hash = home; return; }
   if (route.access === 'guest' && u) { location.hash = home; return; }
-  if (route.access !== 'guest' && route.access !== 'public' && !u) { location.hash = '#/login'; return; }
+  if (route.access !== 'guest' && route.access !== 'public' && !u) {
+    if (path !== '/') sessionStorage.setItem(AFTER_LOGIN_KEY, location.hash);
+    location.hash = '#/login';
+    return;
+  }
   if (route.access === 'admin' && u.role !== 'admin') { location.hash = '#/'; return; }
   if (route.access === 'student' && u.role === 'admin') { location.hash = '#/admin'; return; }
   // A student picks their track (الهندسة / الطب / …) once, before studying.
