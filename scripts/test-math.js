@@ -188,6 +188,11 @@ const sqrtChecks = [
   ['فإن μ(س) =', (h) => h.includes('\u2068μ\u2069(س)')],
   ['(بج)^٢ = ١٣ ⇐ بج = جأ', (h) => h.startsWith('(ب\u200Cج)<sup>') && h.endsWith('ب\u200Cج = ج\u200Cأ')],
   ['جا^٢س + جتا^٢س = ١، عدد = ٥', (h) => !h.includes('\u200C')],
+  ['طول القطعة جد يساوي:', (h) => h.includes('ج\u200Cد')],
+  ['المعادلة أس + بص + ج = ٠', (h) => h.includes('أ\u200Cس + ب\u200Cص')],
+  ['أس أ + أس ب = ن', (h) => !h.includes('\u200C')],
+  ['أب يلاحظ شغف ابنه', (h) => !h.includes('\u200C')],
+  ['(أصل) ثابت = 500', (h) => !h.includes('\u200C')],
   ['الفقرة 3: "it is" يعني', () => rich('الفقرة 3: "it is" يعني').startsWith('الفقرة 3: <bdi')], // eslint-disable-line no-undef
 ];
 for (const [input, test] of sqrtChecks) {

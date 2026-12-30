@@ -221,25 +221,34 @@ function isolateGreek(t) {
 }
 
 /**
- * Geometry names made of point letters (أب، بج، جأ، أبج) are written in the book as separate letters, not joined
- * like a word: «بج = جأ»، «(أب)^٢»، «∠أبج». A zero-width non-joiner goes between the letters. Only where it is
- * clearly a name: two letters next to an operator / in brackets / after ∠ △, three letters in brackets or after ∠ △.
+ * Geometry names and products of letters (أب، بج، ∠أبج، أس + بص) are written in the book as separate letters, not joined
+ * like a word. A zero-width non-joiner goes between the letters:
+ *   - the names / products found in the question bank (POINT_NAMES), in a math text;
+ *   - other letters after ∠ △ or in a bracket raised to a power. New sheets should type the joiner themselves.
+ * Words (من، في، لا، جا، ظا، نق…) never.
  */
 const NOT_POINT_NAMES = new Set(['لا', 'من', 'في', 'عن', 'أن', 'إن', 'هو', 'هي', 'ما', 'أو', 'ثم', 'لو', 'قد', 'كل', 'مع', 'بل',
   'كم', 'ذا', 'يا', 'إذ', 'لم', 'لن', 'نعم', 'سم', 'مم', 'جم', 'مل', 'كجم', 'لتر', 'ثا', 'دق', 'سا', 'إذا', 'إلا', 'إذن', 'أي', 'ذو', 'غير', 'كما',
-  'جا', 'جتا', 'ظا', 'ظتا', 'قا', 'قتا', 'لو', 'لط', 'نها', 'لـو']); // functions: جا^٢س، ظا(…)
+  'جا', 'جتا', 'ظا', 'ظتا', 'قا', 'قتا', 'لو', 'لط', 'نها', 'نق', 'بس', 'له', 'لها', 'به', 'بها', 'فيه', 'منه', 'عند', 'حد', 'حل']);
+const POINT_NAMES = new Set(['أب', 'بج', 'أج', 'جأ', 'جب', 'جد', 'بأ', 'فق', 'أف', 'فب', 'أق', 'قب', 'مأ', 'أبج', 'أبجد',
+  'أس', 'بص', 'لس', 'كس', 'كص', 'مس', 'مص', 'رس', 'جس', 'أص', 'أع', 'بف', 'أر', 'رم', 'نج', 'ند', 'كق', 'سص', 'سصع']);
+const MATH_TEXT = /[=≠⊥∥≅<>≤≥+−×÷⇐⇒∠△^√٠-٩]|(?:^|[\s(،])[\u0621-\u064A](?=$|[\s)،,:؛])|المثلث|القطعة|المستقيم|الضلع|منتصف|الزاوية|الوتر|القاعدة|طول|الشكل|النقطة/;
 function splitPointNames(t) {
-  if (!/[=≠⊥∥≅~<>+−×÷⇐⇒∠△^²(]/.test(t)) return t;
-  return t.replace(/(^|[^\u0621-\u064A\u0640\u064B-\u0652\u200C])([\u0621-\u064A]{2,3})(?![\u0621-\u064A\u0640\u064B-\u0652\u200C])/g,
+  if (!/[\u0621-\u064A]{2}/.test(t)) return t;
+  const math = MATH_TEXT.test(t);
+  return t.replace(/(^|[^\u0621-\u064A\u0640\u064B-\u0652\u200C])([\u0621-\u064A]{2,4})(?![\u0621-\u064A\u0640\u064B-\u0652\u200C])/g,
     (m, pre, w, at) => {
       if (NOT_POINT_NAMES.has(w) || w.startsWith('ال')) return m;
-      const start = at + pre.length;
-      const before = t.slice(0, start);
-      const after = t.slice(start + w.length);
-      const inBrackets = /\($/.test(before) && /^\)/.test(after);
-      const angle = /[∠△]\s?$/.test(before);
-      const op = /[=≠⊥∥≅~<>+−×÷⇐⇒]\s?$/.test(before) || /^\s?[=≠⊥∥≅~<>+−×÷⇐⇒^²]/.test(after);
-      if (!(inBrackets || angle || (w.length === 2 && op))) return m;
+      // «أس» is also the word (exponent): «أس أ + أس ب = ن»، «كل أس داخل القوس»
+      if (w === 'أس' && /^\s+[\u0621-\u064A]/.test(t.slice(at + pre.length + 2))) return m;
+      if (!(math && POINT_NAMES.has(w))) {
+        // Other letters only where they can only be a name: after ∠ △, or a bracket raised to a power «(سع)^٢»
+        if (w.length > 3) return m;
+        const start = at + pre.length;
+        const angle = /[∠△]\s?$/.test(t.slice(0, start));
+        const power = /\($/.test(t.slice(0, start)) && /^\)[\^²³]/.test(t.slice(start + w.length));
+        if (!(angle || power)) return m;
+      }
       return pre + [...w].join('\u200C');
     });
 }
